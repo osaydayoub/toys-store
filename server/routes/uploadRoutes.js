@@ -1,12 +1,12 @@
 import express from "express";
 import multer from "multer";
-import cloudinary from "../config/cloudinary.js";
+import { uploadImage } from "../config/imagekit.js";
 import { protect, adminOnly } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 const storage = multer.memoryStorage();
-const upload = multer({ storage });
+const upload = multer({ storage, limits: { fileSize: 10 * 1024 * 1024 } });
 
 router.post(
   "/",
@@ -22,23 +22,19 @@ router.post(
         });
       }
 
-      const uploadResult = await new Promise((resolve, reject) => {
-        const stream = cloudinary.uploader.upload_stream(
-          { folder: "toy-store/products" },
-          (error, result) => {
-            if (error) reject(error);
-            else resolve(result);
-          }
-        );
-
-        stream.end(req.file.buffer);
-      });
+      if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(req.file.mimetype)) {
+        return res.status(415).json({ success: false, message: "Unsupported image type" });
+      }
+      const uploadResult = await uploadImage(
+        req.file.buffer, req.file.originalname, req.file.mimetype,
+      );
 
       res.status(201).json({
         success: true,
         data: {
-          url: uploadResult.secure_url,
-          publicId: uploadResult.public_id,
+          url: uploadResult.url,
+          fileId: uploadResult.fileId,
+          filePath: uploadResult.filePath,
         },
       });
     } catch (error) {
